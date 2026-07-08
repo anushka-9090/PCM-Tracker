@@ -26,7 +26,7 @@ class Chapter(Base):
     id = Column(Integer, primary_key=True)
     subject = Column(String(20))
     name = Column(String(200))
-    order = Column(Integer)
+    position = Column(Integer)
 
 
 class CalEntry(Base):
@@ -55,9 +55,9 @@ with Session() as s:
         for i, c in enumerate(chaps):
             wanted.add((subj, c))
             if (subj, c) not in existing:
-                s.add(Chapter(subject=subj, name=c, order=i))
+                s.add(Chapter(subject=subj, name=c, position=i))
             else:
-                existing[(subj, c)].order = i
+                existing[(subj, c)].position = i
     for key, ch in existing.items():
         if key not in wanted:
             s.query(CalEntry).filter_by(chapter_id=ch.id).delete()
@@ -76,7 +76,7 @@ def index():
 @app.route("/api/state")
 def state():
     with Session() as s:
-        chapters = s.query(Chapter).order_by(Chapter.subject, Chapter.order).all()
+        chapters = s.query(Chapter).order_by(Chapter.subject, Chapter.position).all()
         cal = s.query(CalEntry).all()
         res = s.query(ResEntry).all()
         subjects = {}
