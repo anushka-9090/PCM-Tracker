@@ -45,6 +45,7 @@
 const SUBJECTS = ["Physics","Chemistry","Maths"];
 let STATE = null;
 let currentTab = "Dashboard";
+let scrollPos = {}; // subj -> {left, top}
 
 async function fetchState(){
   const r = await fetch('/api/state');
@@ -105,12 +106,13 @@ function renderDashboard(main){
     const totalChapters = chaps.length;
     let doneChapters=0;
     chaps.forEach(ch=>{
-      const hasDone = Object.values(STATE.calendar[ch.id]||{}).some(v=>v==='D');
-      if(hasDone) doneChapters++;
+      const res = STATE.resources[ch.id]||{};
+      const allFour = res.ncert && res.exemplar && res.o1 && res.jm;
+      if(allFour) doneChapters++;
     });
     const pct = totalChapters>0 ? Math.round(doneChapters/totalChapters*100) : 0;
     const b=document.createElement('div'); b.className='subjBlock';
-    b.innerHTML=`<div>${subj}: ${doneChapters} / ${totalChapters} chapters completed (${pct}%)</div><div class="progressBar"><div class="progressFill" style="width:${pct}%"></div></div>`;
+    b.innerHTML=`<div>${subj}: ${doneChapters} / ${totalChapters} chapters fully complete (${pct}%)</div><div class="progressBar"><div class="progressFill" style="width:${pct}%"></div></div>`;
     prog.appendChild(b);
   });
   main.appendChild(prog);
@@ -158,6 +160,9 @@ function renderCalendar(main, subj){
     table.appendChild(tr);
   });
   wrap.appendChild(table); card.appendChild(wrap); main.appendChild(card);
+  wrap.scrollLeft = (scrollPos[subj]||{}).left || 0;
+  wrap.scrollTop = (scrollPos[subj]||{}).top || 0;
+  wrap.addEventListener('scroll', ()=>{ scrollPos[subj]={left:wrap.scrollLeft, top:wrap.scrollTop}; });
 
   table.addEventListener('click', async (e)=>{
     const td=e.target.closest('td.cell');
