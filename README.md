@@ -23,6 +23,7 @@ export DATABASE_URL=postgresql://... (Mac/Linux)
 python app.py
 ```
 
+
 ## What it does
 - **Dashboard**: today's to-do (anything marked "P" for today, any subject) + live completion % (based on how many of the total chapters have at least one ✔).
 - **Physics / Chemistry / Maths tabs**: full Jul 2026 – Apr 2027 calendar grid with month labels. Click a cell to cycle empty → P (planned) → ✔ (done) → empty.
