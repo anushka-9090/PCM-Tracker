@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>PCM Tracker</title>
+<style>
+  :root{--navy:#1F4E79;--blue:#2E75B6;--wk:#D6E4F0;--day:#EBF3FB;--wkend:#FCE4D6;--cellW:#F7FBFF;--cellWE:#FFF8DC;}
+  *{box-sizing:border-box;}
+  body{font-family:Arial,sans-serif;margin:0;background:#f4f7fa;color:#2F2F2F;}
+  header{background:var(--navy);color:#fff;padding:14px 20px;display:flex;align-items:center;gap:16px;}
+  header h1{font-size:18px;margin:0;}
+  nav{display:flex;gap:6px;padding:10px 20px;background:#fff;border-bottom:1px solid #ddd;flex-wrap:wrap;}
+  nav button{border:none;background:#eef3f8;color:var(--navy);padding:7px 14px;border-radius:6px;cursor:pointer;font-size:13px;font-weight:bold;}
+  nav button.active{background:var(--blue);color:#fff;}
+  main{padding:16px 20px;}
+  .card{background:#fff;border-radius:10px;padding:16px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.08);}
+  .card h2{margin-top:0;font-size:15px;color:var(--navy);}
+  table{border-collapse:collapse;font-size:11px;}
+  th,td{border:1px solid #B0B8C0;text-align:center;padding:2px 3px;}
+  th{background:var(--blue);color:#fff;position:sticky;top:0;z-index:1;}
+  .dayHeaderRow th{top:24px;}
+  .chapCol{position:sticky;left:0;background:#fff;z-index:2;text-align:left;min-width:220px;max-width:220px;font-size:11px;padding:4px 6px;}
+  th.chapCol{background:var(--navy);z-index:3;}
+  .gridWrap{overflow:auto;max-height:70vh;border:1px solid #ccc;}
+  .cell{width:22px;cursor:pointer;font-weight:bold;}
+  .weekend{background:var(--cellWE);}
+  .weekday{background:var(--cellW);}
+  .cell.P{background:#FFF3CD;color:#7a5b00;}
+  .cell.D{background:#D9F0D9;color:#1e6b1e;}
+  .todoItem{display:flex;justify-content:space-between;padding:8px 10px;border-radius:6px;background:#eef6ff;margin-bottom:6px;font-size:13px;}
+  .empty{color:#888;font-size:13px;}
+  .progressBar{background:#eee;border-radius:6px;height:10px;overflow:hidden;margin-top:4px;}
+  .progressFill{background:var(--blue);height:100%;}
+  .subjBlock{margin-bottom:10px;}
+  .resTable td.chk{cursor:pointer;font-size:14px;}
+  .subject-tag{font-size:11px;color:#666;}
+</style>
+</head>
+<body>
+<header><h1>📚 CBSE PCM Tracker</h1><span id="todayLabel" style="font-size:12px;opacity:.85;"></span></header>
+<nav id="tabs"></nav>
+<main id="main"></main>
+
+<script>
+const SUBJECTS = ["Physics","Chemistry","Maths"];
+let STATE = null;
+let currentTab = "Dashboard";
+
+async function fetchState(){
+  const r = await fetch('/api/state');
+  STATE = await r.json();
+  render();
+}
+
+function dateRange(){
+  const out=[];
+  let d=new Date(STATE.start+"T00:00:00");
+  const end=new Date(STATE.end+"T00:00:00");
+  while(d<=end){ out.push(new Date(d)); d.setDate(d.getDate()+1); }
+  return out;
+}
+
+function setTab(t){ currentTab=t; render(); }
+
+function render(){
+  const tabs=document.getElementById('tabs'); tabs.innerHTML='';
+  ["Dashboard",...SUBJECTS, ...SUBJECTS.map(s=>s+" Resources")].forEach(t=>{
+    const b=document.createElement('button');
+    b.textContent=t; b.className=(t===currentTab?'active':'');
+    b.onclick=()=>setTab(t);
+    tabs.appendChild(b);
+  });
+  const main=document.getElementById('main'); main.innerHTML='';
+  document.getElementById('todayLabel').textContent = "Today: "+STATE.today;
+
+  if(currentTab==="Dashboard") renderDashboard(main);
+  else if(SUBJECTS.includes(currentTab)) renderCalendar(main,currentTab);
+  else renderResources(main, currentTab.replace(" Resources",""));
+}
+
+function renderDashboard(main){
+  const card=document.createElement('div'); card.className='card';
+  card.innerHTML='<h2>Today\'s To-Do</h2>';
+  const days=dateRange();
+  const todayStr=STATE.today;
+  let any=false;
+  SUBJECTS.forEach(subj=>{
+    (STATE.subjects[subj]||[]).forEach(ch=>{
+      const status=(STATE.calendar[ch.id]||{})[todayStr];
+      if(status==="P"){
+        any=true;
+        const div=document.createElement('div'); div.className='todoItem';
+        div.innerHTML=`<span><b>${subj}</b> — ${ch.name}</span><span class="subject-tag">Planned today</span>`;
+        card.appendChild(div);
+      }
+    });
+  });
+  if(!any) card.innerHTML+='<div class="empty">Nothing marked "P" for today yet. Go to a subject tab and click a today-cell to plan it.</div>';
+  main.appendChild(card);
+
+  const prog=document.createElement('div'); prog.className='card';
+  prog.innerHTML='<h2>Completion</h2>';
+  SUBJECTS.forEach(subj=>{
+    const chaps = STATE.subjects[subj]||[];
+    const totalChapters = chaps.length;
+    let doneChapters=0;
+    chaps.forEach(ch=>{
+      const hasDone = Object.values(STATE.calendar[ch.id]||{}).some(v=>v==='D');
+      if(hasDone) doneChapters++;
+    });
+    const pct = totalChapters>0 ? Math.round(doneChapters/totalChapters*100) : 0;
+    const b=document.createElement('div'); b.className='subjBlock';
+    b.innerHTML=`<div>${subj}: ${doneChapters} / ${totalChapters} chapters completed (${pct}%)</div><div class="progressBar"><div class="progressFill" style="width:${pct}%"></div></div>`;
+    prog.appendChild(b);
+  });
+  main.appendChild(prog);
+}
+
+function renderCalendar(main, subj){
+  const card=document.createElement('div'); card.className='card';
+  card.innerHTML=`<h2>${subj} — Plan vs Actual (click a cell to cycle: empty → P → ✔ → empty)</h2>`;
+  const wrap=document.createElement('div'); wrap.className='gridWrap';
+  const table=document.createElement('table');
+  const days=dateRange();
+
+  // month row: one <th> per month spanning its day columns
+  const monthRow=document.createElement('tr');
+  monthRow.innerHTML='<th class="chapCol" style="background:var(--navy);"></th>';
+  let i=0;
+  const monthNames=["January","February","March","April","May","June","July","August","September","October","November","December"];
+  while(i<days.length){
+    const m=days[i].getMonth(), y=days[i].getFullYear();
+    let span=0;
+    while(i+span<days.length && days[i+span].getMonth()===m && days[i+span].getFullYear()===y) span++;
+    const th=document.createElement('th');
+    th.colSpan=span; th.style.background='var(--blue)';
+    th.textContent=monthNames[m]+' '+y;
+    monthRow.appendChild(th);
+    i+=span;
+  }
+  table.appendChild(monthRow);
+
+  const thead=document.createElement('tr');
+  thead.className='dayHeaderRow';
+  thead.innerHTML='<th class="chapCol">Chapter</th>'+days.map(d=>{
+    const we = (d.getDay()===0||d.getDay()===6);
+    return `<th style="background:${we?'#c65911':'var(--navy)'};min-width:22px;">${d.getDate()}<br><span style="font-weight:normal;font-size:9px;">${['S','M','T','W','T','F','S'][d.getDay()]}</span></th>`;
+  }).join('');
+  table.appendChild(thead);
+  (STATE.subjects[subj]||[]).forEach(ch=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td class="chapCol">${ch.name}</td>`+days.map(d=>{
+      const iso=d.toISOString().slice(0,10);
+      const status=(STATE.calendar[ch.id]||{})[iso]||'';
+      const we=(d.getDay()===0||d.getDay()===6);
+      return `<td class="cell ${status} ${we?'weekend':'weekday'}" data-chapter="${ch.id}" data-date="${iso}">${status==='D'?'✔':status}</td>`;
+    }).join('');
+    table.appendChild(tr);
+  });
+  wrap.appendChild(table); card.appendChild(wrap); main.appendChild(card);
+
+  table.addEventListener('click', async (e)=>{
+    const td=e.target.closest('td.cell');
+    if(!td) return;
+    const chapter_id=td.dataset.chapter, date=td.dataset.date;
+    const r=await fetch('/api/calendar/toggle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chapter_id,date})});
+    const {status}=await r.json();
+    STATE.calendar[chapter_id]=STATE.calendar[chapter_id]||{};
+    if(status) STATE.calendar[chapter_id][date]=status; else delete STATE.calendar[chapter_id][date];
+    const we = td.classList.contains('weekend');
+    td.textContent = status==='D'?'✔':(status||'');
+    td.className = 'cell '+(status||'')+' '+(we?'weekend':'weekday');
+  });
+}
+
+function renderResources(main, subj){
+  const card=document.createElement('div'); card.className='card';
+  card.innerHTML=`<h2>${subj} — Resource Tracker</h2>`;
+  const table=document.createElement('table'); table.className='resTable';
+  table.innerHTML='<tr><th class="chapCol">Chapter</th><th>NCERT</th><th>Exemplar+PYP+SP</th><th>O1</th><th>JM</th></tr>';
+  (STATE.subjects[subj]||[]).forEach(ch=>{
+    const res=STATE.resources[ch.id]||{};
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td class="chapCol">${ch.name}</td>`+
+      ['ncert','exemplar','o1','jm'].map(f=>`<td class="chk" data-chapter="${ch.id}" data-field="${f}">${res[f]?'✔':''}</td>`).join('');
+    table.appendChild(tr);
+  });
+  card.appendChild(table); main.appendChild(card);
+
+  table.addEventListener('click', async(e)=>{
+    const td=e.target.closest('td.chk');
+    if(!td) return;
+    const chapter_id=td.dataset.chapter, field=td.dataset.field;
+    const r=await fetch('/api/resource/toggle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chapter_id,field})});
+    const {value}=await r.json();
+    STATE.resources[chapter_id]=STATE.resources[chapter_id]||{};
+    STATE.resources[chapter_id][field]=value;
+    td.textContent=value?'✔':'';
+  });
+}
+
+fetchState();
+setInterval(fetchState, 5000); // near real-time sync across devices/users
+</script>
+</body>
+</html>
